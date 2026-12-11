@@ -6,7 +6,6 @@ import * as crypto from "crypto";
 import Express from "express";
 import WebSocket from "ws";
 import * as cookie from "cookie";
-import * as uuid from "uuid";
 import compression from "compression";
 import * as appInsights from "applicationinsights";
 
@@ -39,7 +38,7 @@ export class RoomServer {
     const wss = new WebSocket.Server({ server: this.server });
 
     wss.on("headers", (headers, req) => {
-      const id = getClientIdCookie(req) || uuid.v4();
+      const id = getClientIdCookie(req) || crypto.randomUUID();
       headers.push("Set-Cookie: " + cookie.serialize(CLIENT_ID_COOKIE, id, { maxAge: 2592000 }));
       (req as any)._clientid = id;
     });
@@ -61,7 +60,7 @@ export class RoomServer {
     app.use(compression());
 
     app.use((req, res, next) => {
-      const id = getClientIdCookie(req) || uuid.v4();
+      const id = getClientIdCookie(req) || crypto.randomUUID();
       res.setHeader("Set-Cookie", cookie.serialize(CLIENT_ID_COOKIE, id, { maxAge: 2592000 }));
       next();
     });
@@ -100,7 +99,11 @@ export class RoomServer {
   }
 }
 
-if (process.env.NODE_ENV === "production") {
+// Application Insights 3 leaves an unusable default client when unconfigured, so only set it up when configured.
+const appInsightsConfigured =
+  !!process.env.APPLICATIONINSIGHTS_CONNECTION_STRING || !!process.env.APPINSIGHTS_INSTRUMENTATIONKEY;
+
+if (process.env.NODE_ENV === "production" && appInsightsConfigured) {
   try {
     appInsights.setup().setSendLiveMetrics(true).start();
   } catch (e) {

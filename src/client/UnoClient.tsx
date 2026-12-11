@@ -34,7 +34,7 @@ export class UnoClient extends ClientStore<Uno.Spec> {
       try {
         const prefs = JSON.parse(prefsString);
         this.dispatch(Uno.L4.actions.updateSettings(prefs));
-      } catch (e) {
+      } catch {
         //
       }
     }

@@ -1,8 +1,8 @@
 import { WebSocketClient } from "redux-mc/server";
-import * as appInsights from "applicationinsights";
 
 import * as Uno from "../spec";
 import { UnoServer } from "./UnoServer";
+import { track } from "./util";
 
 export class UnoWebSocketClient extends WebSocketClient<Uno.Spec> {
   private roomName: string;
@@ -13,31 +13,37 @@ export class UnoWebSocketClient extends WebSocketClient<Uno.Spec> {
   }
 
   protected override sendError(error: unknown): void {
-    appInsights.defaultClient?.trackException({
-      exception: error as Error
-    });
+    track((ai) =>
+      ai.trackException({
+        exception: error as Error
+      })
+    );
 
     super.sendError(error);
   }
 
   protected override connect() {
-    appInsights.defaultClient?.trackEvent({
-      name: "WS Open",
-      properties: {
-        clientId: this.id
-      }
-    });
+    track((ai) =>
+      ai.trackEvent({
+        name: "WS Open",
+        properties: {
+          clientId: this.id
+        }
+      })
+    );
 
     super.connect();
   }
 
   protected override disconnect() {
-    appInsights.defaultClient?.trackEvent({
-      name: "WS Close",
-      properties: {
-        clientId: this.id
-      }
-    });
+    track((ai) =>
+      ai.trackEvent({
+        name: "WS Close",
+        properties: {
+          clientId: this.id
+        }
+      })
+    );
 
     super.disconnect();
   }

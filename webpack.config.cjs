@@ -1,13 +1,9 @@
-/* eslint-env node */
-/* eslint-disable @typescript-eslint/no-var-requires */
-
 const path = require("path");
 
 const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const nodeExternals = require("webpack-node-externals");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
-var WebpackPwaManifest = require("webpack-pwa-manifest");
 const FaviconsWebpackPlugin = require("favicons-webpack-plugin");
 
 module.exports = function (env, argv) {
@@ -84,22 +80,19 @@ module.exports = function (env, argv) {
         chunkFilename: "[id].css"
       }),
       isProduction &&
-        new WebpackPwaManifest({
-          name: "Uno",
-          theme_color: "#ED1C24",
-          background_color: "#ED1C24",
-          start_url: "/",
-          orientation: "any",
-          display: "fullscreen",
-          icons: [
-            {
-              src: path.resolve("./assets/icon.png"),
-              sizes: [96, 128, 192, 256, 384, 512],
-              destination: "icons"
-            }
-          ]
-        }),
-      isProduction && new FaviconsWebpackPlugin("./assets/icon.png")
+        new FaviconsWebpackPlugin({
+          logo: "./assets/icon.png",
+          favicons: {
+            appName: "Uno",
+            appShortName: "Uno",
+            appDescription: "",
+            theme_color: "#ED1C24",
+            background: "#ED1C24",
+            start_url: "/",
+            orientation: "any",
+            display: "fullscreen"
+          }
+        })
     ].filter(Boolean),
     output: {
       filename: "[name].[contenthash].js",

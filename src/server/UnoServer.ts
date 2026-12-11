@@ -1,10 +1,9 @@
 import { IClient, ServerStore } from "redux-mc/server";
 import { Action, ServerStoreState } from "redux-mc/util";
-import * as appInsights from "applicationinsights";
 
 import * as Uno from "../spec";
 import UnoAIClient from "./UnoAIClient";
-import { Timer } from "./util";
+import { Timer, track } from "./util";
 
 export class UnoServer extends ServerStore<Uno.Spec> {
   public version = Uno.version;
@@ -22,16 +21,18 @@ export class UnoServer extends ServerStore<Uno.Spec> {
   }
 
   public dispatchFromClient(action: Action, client: IClient): void {
-    appInsights.defaultClient?.trackEvent({
-      name: "WS Request",
-      properties: {
-        kind: action.kind,
-        type: action.type,
-        payload: "payload" in action ? action.payload : "",
-        clientId: client.id,
-        room: this.roomName
-      }
-    });
+    track((ai) =>
+      ai.trackEvent({
+        name: "WS Request",
+        properties: {
+          kind: action.kind,
+          type: action.type,
+          payload: "payload" in action ? action.payload : "",
+          clientId: client.id,
+          room: this.roomName
+        }
+      })
+    );
 
     super.dispatchFromClient(action, client);
   }
@@ -109,8 +110,9 @@ export class UnoServer extends ServerStore<Uno.Spec> {
           this.dispatch(Uno.L2.actions.resetGame(), id);
           this.dispatch(Uno.L2.actions.drawCards(this.drawCards(id, l1.rules.initialCards)), id);
         }
-        topCard &&
+        if (topCard) {
           this.dispatch(Uno.L1.actions.update(Uno.rules.getStateAfterPlay(topCard.id, this.getL1State(), null)));
+        }
         break;
       }
     }

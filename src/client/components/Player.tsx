@@ -24,7 +24,7 @@ function getNameClassForEmoji(s: string) {
   const re = emojiRegex();
 
   const allMatches: string[] = [];
-  let match: RegExpMatchArray | null = null;
+  let match: RegExpMatchArray | null;
   while ((match = re.exec(s)) !== null && allMatches.length < 3) {
     allMatches.push(match[0]);
   }
@@ -61,7 +61,7 @@ export function calculatePositionInverse(x: number, y: number, width = 35, heigh
   if (y > height) {
     y = height;
   }
-  let pos = 0;
+  let pos: number;
   if (y >= 0) {
     if (x > 0) {
       pos = 80 + (y / height) * 20;

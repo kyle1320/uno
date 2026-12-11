@@ -176,13 +176,11 @@ export namespace rules {
     return play.color === current.color || play.value === current.value;
   }
 
-  // eslint-disable-next-line no-inner-declarations
   function shouldPlay(l1: L1.State, id: string): boolean {
     const player = l1.players[id];
     return player.isInGame && !(l1.rules.lobbyMode && !player.connected);
   }
 
-  // eslint-disable-next-line no-inner-declarations
   function getTurnAtDistance(l1: L1.State, dist: number) {
     const currentIndex = l1.currentPlayer ? l1.turnOrder.indexOf(l1.currentPlayer) : -1;
     let index = currentIndex + l1.turnOrder.length;
