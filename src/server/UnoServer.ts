@@ -21,13 +21,15 @@ export class UnoServer extends ServerStore<Uno.Spec> {
   }
 
   public dispatchFromClient(action: Action, client: IClient): void {
+    // Keep display names out of telemetry. Meta actions can have a queued setName inside.
+    const mayHaveName = action.kind === "Meta" || action.type === Uno.L3.actions.setName.type;
     track((ai) =>
       ai.trackEvent({
         name: "WS Request",
         properties: {
           kind: action.kind,
           type: action.type,
-          payload: "payload" in action ? action.payload : "",
+          payload: "payload" in action && !mayHaveName ? action.payload : "",
           clientId: client.id,
           room: this.roomName
         }

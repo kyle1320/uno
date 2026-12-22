@@ -105,7 +105,8 @@ const appInsightsConfigured =
 
 if (process.env.NODE_ENV === "production" && appInsightsConfigured) {
   try {
-    appInsights.setup().setSendLiveMetrics(true).start();
+    // Requests carry visitors' IP addresses, which Azure would look up a location from.
+    appInsights.setup().setAutoCollectRequests(false).setSendLiveMetrics(true).start();
   } catch (e) {
     console.warn(e);
   }
