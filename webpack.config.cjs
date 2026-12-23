@@ -10,7 +10,11 @@ module.exports = function (env, argv) {
   const mode = argv.mode || "development";
   const isProduction = mode === "production";
   // const isDevelopment = mode === "development";
-  const BUILD_NUMBER = (process.env.GITHUB_SHA || "").substring(0, 7);
+  const cloudflare = !!env.cloudflare;
+  const BUILD_NUMBER = ((cloudflare && process.env.WORKERS_CI_COMMIT_SHA) || process.env.GITHUB_SHA || "").substring(
+    0,
+    7
+  );
 
   const template = `<!DOCTYPE html>
   <html>
@@ -76,11 +80,35 @@ module.exports = function (env, argv) {
     ].filter(Boolean),
     output: {
       filename: "[name].[contenthash].js",
-      path: path.resolve(__dirname, "dist/public"),
+      path: path.resolve(__dirname, cloudflare ? "dist-cloudflare/public" : "dist/public"),
       publicPath: "/",
       clean: true
     }
   };
+
+  if (cloudflare) {
+    return [
+      client,
+      {
+        mode,
+        entry: "./src/worker/index.ts",
+        target: "webworker",
+        experiments: { outputModule: true },
+        externalsType: "module",
+        externals: { "cloudflare:workers": "cloudflare:workers" },
+        module: {
+          rules: [{ test: /\.ts$/, loader: "ts-loader", options: { configFile: "tsconfig.worker.json" } }]
+        },
+        resolve: { extensions: [".ts", ".js"] },
+        plugins: [new webpack.DefinePlugin({ BUILD_NUMBER: JSON.stringify(BUILD_NUMBER) })],
+        output: {
+          filename: "worker.mjs",
+          path: path.resolve(__dirname, "dist-cloudflare"),
+          library: { type: "module" }
+        }
+      }
+    ];
+  }
 
   const server = {
     mode,

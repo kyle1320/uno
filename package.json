@@ -13,6 +13,9 @@
     "start": "cd dist && node server.js",
     "watch:server": "node --watch dist/server.js",
     "dev": "npm run watch & npm run watch:server",
+    "build:cloudflare": "webpack --mode=production --env cloudflare",
+    "dev:cloudflare": "npm run build:cloudflare && wrangler dev",
+    "deploy:cloudflare": "wrangler deploy",
     "lint": "eslint .",
     "format": "prettier . --write"
   },
@@ -24,10 +27,11 @@
     "cookie": "^1.1.1",
     "express": "^4.18.2",
     "redux": "^4.2.1",
-    "redux-mc": "^0.0.1-alpha.7",
+    "redux-mc": "0.0.1-alpha.11",
     "ws": "^8.13.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^10.0.1",
     "@fortawesome/fontawesome-svg-core": "6.4.2",
     "@fortawesome/free-brands-svg-icons": "6.4.2",
@@ -65,7 +69,8 @@
     "typescript-eslint": "^8.75.0",
     "webpack": "^5.88.1",
     "webpack-cli": "^5.1.4",
-    "webpack-node-externals": "^3.0.0"
+    "webpack-node-externals": "^3.0.0",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "@opentelemetry/instrumentation-http": "^0.222.0"

@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "uno",
+  "main": "./dist-cloudflare/worker.mjs",
+  "compatibility_date": "2026-04-07",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist-cloudflare/public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "UnoRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UnoRoom"] }],
+  "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "uno_games" }],
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": false }
+  }
+}

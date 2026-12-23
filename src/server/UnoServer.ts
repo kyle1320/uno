@@ -1,42 +1,76 @@
-import { IClient, ServerStore } from "redux-mc/server";
+import { IClient, ServerStore, ServerStoreOptions } from "redux-mc/server";
 import { Action, ServerStoreState } from "redux-mc/util";
 
 import * as Uno from "../spec";
 import UnoAIClient from "./UnoAIClient";
-import { Timer, track } from "./util";
+import { isValidAction } from "./validate";
+
+export const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+// How long an AI player gets before it is nudged, in case it missed its turn.
+const AI_WATCHDOG_MS = 15000;
+
+interface UnoHost extends ServerStoreOptions<Uno.Spec> {
+  retentionMs?: number;
+  onRequest?: (action: Action, client: IClient) => void;
+  onGameFinished?: (game: { duration: number; turnCount: number }, state: Uno.L1.State) => void;
+  /** The room has been empty for long enough to delete. */
+  onExpired?: () => void;
+}
 
 export class UnoServer extends ServerStore<Uno.Spec> {
   public version = Uno.version;
 
   private bots: UnoAIClient[] = [];
-  private turnTimer = new Timer();
-  private disposeAfter: null | number = null;
 
-  public constructor(public readonly roomName: string) {
-    super();
+  public constructor(
+    public readonly roomName: string,
+    private readonly host: UnoHost = {}
+  ) {
+    super(host);
+    if (host.snapshot) {
+      // The allocator starts over when the process or isolate is replaced.
+      const { L0, L2 } = host.snapshot.state;
+      Uno.reserveCardIds(L0.upStack);
+      Uno.reserveCardIds(L0.downStack);
+      for (const { hand } of Object.values(L2)) Uno.reserveCardIds(hand);
+    }
   }
 
-  public shouldDispose() {
-    return this.disposeAfter != null && Date.now() >= this.disposeAfter;
-  }
+  public override isValidAction = isValidAction;
 
-  public dispatchFromClient(action: Action, client: IClient): void {
-    // Keep display names out of telemetry. Meta actions can have a queued setName inside.
-    const mayHaveName = action.kind === "Meta" || action.type === Uno.L3.actions.setName.type;
-    track((ai) =>
-      ai.trackEvent({
-        name: "WS Request",
-        properties: {
-          kind: action.kind,
-          type: action.type,
-          payload: "payload" in action && !mayHaveName ? action.payload : "",
-          clientId: client.id,
-          room: this.roomName
-        }
-      })
-    );
-
+  public override dispatchFromClient(action: Action, client: IClient): void {
     super.dispatchFromClient(action, client);
+    this.host.onRequest?.(action, client);
+  }
+
+  public override onTimer(name: string) {
+    switch (name) {
+      case "turn":
+        this.expireTurn();
+        break;
+      case "ai":
+        this.resumeAITurn();
+        this.watchAITurn();
+        break;
+      case "cleanup":
+        this.host.onExpired?.();
+        break;
+    }
+  }
+
+  public override resume(clients: readonly IClient[]) {
+    // AI players stay only as long as someone else does.
+    const bots = clients.length ? this.getSnapshot().clients.filter(({ isHuman }) => !isHuman) : [];
+    this.bots = bots.map((_, n) => new UnoAIClient(this, n, true));
+    super.resume([...clients, ...this.bots]);
+    this.resumeAITurn();
+  }
+
+  /** For errors in what an AI player does by itself, which has no caller to throw to. */
+  public reportError(error: unknown) {
+    if (!this.host.onError) throw error;
+    this.host.onError(error);
   }
 
   public override getInitialServerState() {
@@ -122,6 +156,9 @@ export class UnoServer extends ServerStore<Uno.Spec> {
 
   public override handleL1(action: Uno.L1.Action) {
     switch (action.type) {
+      case Uno.L1.actions.update.type:
+        if ("currentPlayer" in action.payload) this.watchAITurn();
+        break;
       case Uno.L1.actions.updateRules.type:
         if ("aiCount" in action.payload) {
           this.updateBots();
@@ -131,7 +168,7 @@ export class UnoServer extends ServerStore<Uno.Spec> {
           if (action.payload.lobbyMode) {
             this.resetTurnTimer();
           } else {
-            this.turnTimer.cancel();
+            this.unschedule("turn");
           }
         }
         break;
@@ -139,7 +176,8 @@ export class UnoServer extends ServerStore<Uno.Spec> {
         this.resetTurnTimer();
         break;
       case Uno.L1.actions.gameOver.type:
-        this.turnTimer.cancel();
+        this.unschedule("turn");
+        this.unschedule("ai");
         this.dispatch(
           Uno.L1.actions.update({
             shownHands: this.getPlayerHands()
@@ -200,14 +238,11 @@ export class UnoServer extends ServerStore<Uno.Spec> {
           }
         }
 
-        if (gameOver)
-          this.dispatch(
-            Uno.L1.actions.gameOver({
-              duration: Date.now() - l1.startTime,
-              turnCount: l1.turnCount
-            })
-          );
-        else this.dispatch(Uno.L1.actions.update(Uno.rules.getStateAfterPlay(action.payload, l1, id)));
+        if (gameOver) {
+          const result = { duration: Date.now() - l1.startTime, turnCount: l1.turnCount };
+          this.dispatch(Uno.L1.actions.gameOver(result));
+          this.host.onGameFinished?.(result, l1);
+        } else this.dispatch(Uno.L1.actions.update(Uno.rules.getStateAfterPlay(action.payload, l1, id)));
         break;
       }
     }
@@ -322,8 +357,9 @@ export class UnoServer extends ServerStore<Uno.Spec> {
   }
 
   public override onClientConnected(client: IClient): void {
-    if (!this.isEmpty() && this.disposeAfter) {
-      this.disposeAfter = null;
+    const reopening = client.isHuman && "cleanup" in this.getSnapshot().timers;
+    if (reopening) {
+      this.unschedule("cleanup");
       this.updateBots();
     }
 
@@ -333,8 +369,8 @@ export class UnoServer extends ServerStore<Uno.Spec> {
     if (id in state.L1.players) {
       this.dispatch(Uno.L1.actions.updatePlayer({ id, connected: true }));
 
-      // if it's our turn and we have a turn timer, reset it
-      if (Uno.serverSelectors.turnTimerActive(state) && Uno.serverSelectors.currentPlayer(state) === id) {
+      // if it's our turn and we have a turn timer, reset it. It also stopped if everyone had left.
+      if (reopening || Uno.serverSelectors.currentPlayer(state) === id) {
         this.resetTurnTimer();
       }
     } else {
@@ -354,17 +390,36 @@ export class UnoServer extends ServerStore<Uno.Spec> {
       if (state.L1.status === Uno.L1.GameStatus.Started && state.L1.rules.lobbyMode) {
         this.dispatch(Uno.L2.actions.drawCards(this.drawCards(id, state.L1.rules.initialCards)), id);
       }
+      if (reopening) this.resetTurnTimer();
     }
   }
 
   public override onClientDisconnected(client: IClient): void {
-    if (this.isEmpty() && !this.disposeAfter) {
-      this.disposeAfter = Date.now() + 24 * 60 * 60 * 1000;
-      this.turnTimer.cancel();
+    if (this.isEmpty()) {
+      this.schedule("cleanup", Date.now() + (this.host.retentionMs ?? ROOM_RETENTION_MS));
+      this.unschedule("turn");
+      this.unschedule("ai");
       this.updateBots(0);
     }
 
     this.dispatch(Uno.L1.actions.updatePlayer({ id: client.id, connected: false }));
+  }
+
+  private currentBot() {
+    const id = Uno.serverSelectors.currentPlayer(this.getState());
+    return this.bots.find((bot) => bot.id === id);
+  }
+
+  private resumeAITurn() {
+    this.currentBot()?.resumeTurn();
+  }
+
+  private watchAITurn() {
+    if (this.currentBot() && this.getL1State().status === Uno.L1.GameStatus.Started) {
+      this.schedule("ai", Date.now() + AI_WATCHDOG_MS);
+    } else {
+      this.unschedule("ai");
+    }
   }
 
   private updateBots(count = this.getL1State().rules.aiCount) {
@@ -392,16 +447,18 @@ export class UnoServer extends ServerStore<Uno.Spec> {
       })
     );
 
-    this.turnTimer.set(time, () => {
-      const id = Uno.serverSelectors.currentPlayer(this.getState());
-      if (id) {
-        // TODO: make this use drawCards() to draw multiple at once
-        do {
-          this.dispatch(Uno.L2.actions.forfeitDraw(this.drawCards(id)[0]), id);
-        } while (this.getL1State().ruleState.type === "draw");
-      }
-      this.resetTurnTimer();
-    });
+    this.schedule("turn", time);
+  }
+
+  private expireTurn() {
+    const id = Uno.serverSelectors.currentPlayer(this.getState());
+    if (id) {
+      // TODO: make this use drawCards() to draw multiple at once
+      do {
+        this.dispatch(Uno.L2.actions.forfeitDraw(this.drawCards(id)[0]), id);
+      } while (this.getL1State().ruleState.type === "draw");
+    }
+    this.resetTurnTimer();
   }
 
   private getPlayerHands() {

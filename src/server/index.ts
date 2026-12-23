@@ -12,6 +12,8 @@ import * as appInsights from "applicationinsights";
 import { UnoServer } from "./UnoServer";
 import nouns from "./nounlist.json";
 import { UnoWebSocketClient } from "./UnoWebSocketClient";
+import { track } from "./util";
+import * as Uno from "../spec";
 
 const CLIENT_ID_COOKIE = "clientid";
 
@@ -48,7 +50,32 @@ export class RoomServer {
       const privateId = (req as any)._clientid as string;
 
       if (!(room in this.rooms)) {
-        const store = new UnoServer(room);
+        const store = new UnoServer(room, {
+          onError: (error) => {
+            console.error(error);
+            track((ai) => ai.trackException({ exception: error as Error }));
+          },
+          onExpired: () => {
+            this.rooms[room].dispose();
+            delete this.rooms[room];
+          },
+          onRequest: (action, client) => {
+            // Meta actions may contain a queued display name.
+            const mayHaveName = action.kind === "Meta" || action.type === Uno.L3.actions.setName.type;
+            track((ai) =>
+              ai.trackEvent({
+                name: "WS Request",
+                properties: {
+                  kind: action.kind,
+                  type: action.type,
+                  payload: "payload" in action && !mayHaveName ? action.payload : "",
+                  clientId: client.id,
+                  room
+                }
+              })
+            );
+          }
+        });
         this.rooms[room] = store;
       }
 
@@ -70,18 +97,6 @@ export class RoomServer {
     app.use("*", (req, res) => {
       res.sendFile(path.resolve(__dirname, "./public/index.html"));
     });
-
-    setInterval(
-      () => {
-        for (const key in this.rooms) {
-          if (this.rooms[key].shouldDispose()) {
-            this.rooms[key].dispose();
-            delete this.rooms[key];
-          }
-        }
-      },
-      6 * 60 * 60 * 1000
-    );
   }
 
   public start() {

@@ -370,6 +370,10 @@ export namespace rules {
 }
 
 let _globalCardId = 0;
+export function reserveCardIds(cards: readonly Card[]) {
+  for (const { id } of cards) _globalCardId = Math.max(_globalCardId, id + 1);
+}
+
 export function getNewDeck() {
   const deck: Card[] = [];
 
