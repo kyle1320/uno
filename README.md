@@ -11,7 +11,7 @@ Rooms are independent between hosts.
 
 ### Azure App Service
 
-Run `npm run build && npm start` for the Node server locally. Pushes to `master`
+Run `npm run build && npm start` for the Node server locally. Pushes to `main`
 continue to deploy to Azure.
 
 The [production workflow](.github/workflows/deploy_prod.yml) builds with Node.js 24 LTS, as specified in [`package.json`](package.json).
@@ -35,14 +35,14 @@ For a manual deployment, run `npm run deploy:cloudflare` after the build.
 Create or connect the Worker named `uno` to `kyle1320/uno` in Workers Builds.
 Under **Settings > Build**, use:
 
-| Setting                      | Value                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------- |
-| Production branch            | `master` (or `cloudflare-hosting` to deploy that branch without triggering Azure) |
-| Root directory               | `/` (repository root)                                                             |
-| Build command                | `npm run build:cloudflare`                                                        |
-| Deploy command               | `npm run deploy:cloudflare`                                                       |
-| Non-production branch builds | Disabled                                                                          |
-| Build variable               | `NODE_VERSION` = `24`                                                             |
+| Setting                      | Value                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| Production branch            | `main` (or `cloudflare-hosting` to deploy that branch without triggering Azure) |
+| Root directory               | `/` (repository root)                                                           |
+| Build command                | `npm run build:cloudflare`                                                      |
+| Deploy command               | `npm run deploy:cloudflare`                                                     |
+| Non-production branch builds | Disabled                                                                        |
+| Build variable               | `NODE_VERSION` = `24`                                                           |
 
 Workers Builds supplies `WORKERS_CI_COMMIT_SHA`; the build embeds its first seven
 characters in both bundles. Keep the default `uno.<account-subdomain>.workers.dev`
