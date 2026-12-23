@@ -11,7 +11,9 @@
     "run_worker_first": true
   },
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "UnoRoom" }]
+    "bindings": [{ "name": "ROOMS", "class_name": "UnoRoom" }],
+    // Pages reload until their build matches the room's, so a room can't stay on the old one.
+    "code_update_strategy": { "mode": "immediate" }
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UnoRoom"] }],
   "analytics_engine_datasets": [{ "binding": "GAMES", "dataset": "uno_games" }],

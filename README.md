@@ -23,7 +23,9 @@ Set the runtime for the `kc-uno` Azure App Service to Node.js 24 LTS separately;
 Each room has a SQLite-backed Durable Object. Its WebSockets hibernate between
 moves, and the room snapshot survives restarts and deployments. Empty rooms
 expire 24 hours after the last player leaves. A build change may reconnect
-clients, but it does not invalidate room snapshots.
+clients, but it does not invalidate room snapshots. If a change to the server
+state would break saved rooms, raise `FORMAT` in `src/worker/UnoRoom.ts` to start
+them over.
 
 Use Node.js 24 LTS and `npm ci`. Run `npm run dev:cloudflare` for a local Worker
 with persistent room storage. For local cleanup tests, pass

@@ -1,3 +1,4 @@
+const { execSync } = require("child_process");
 const path = require("path");
 
 const webpack = require("webpack");
@@ -11,10 +12,11 @@ module.exports = function (env, argv) {
   const isProduction = mode === "production";
   // const isDevelopment = mode === "development";
   const cloudflare = !!env.cloudflare;
-  const BUILD_NUMBER = ((cloudflare && process.env.WORKERS_CI_COMMIT_SHA) || process.env.GITHUB_SHA || "").substring(
-    0,
-    7
-  );
+  const commit =
+    (cloudflare && process.env.WORKERS_CI_COMMIT_SHA) ||
+    process.env.GITHUB_SHA ||
+    execSync("git rev-parse HEAD", { encoding: "utf8" });
+  const BUILD_NUMBER = commit.substring(0, 7);
 
   const template = `<!DOCTYPE html>
   <html>
